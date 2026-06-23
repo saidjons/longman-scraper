@@ -21,7 +21,7 @@ document.addEventListener("DOMContentLoaded", () => {
     }`;
     setTimeout(() => {
       elements.feedbackBox.className = "hidden";
-    }, 4000);
+    }, 3000);
   };
 
   // Update popup dashboard layout data and switch positions
@@ -50,13 +50,14 @@ document.addEventListener("DOMContentLoaded", () => {
   elements.scrapeToggle.addEventListener("change", (e) => {
     const isChecked = e.target.checked;
     chrome.storage.local.set({ isScrapingActive: isChecked }, () => {
-      showNotification(isChecked ? "Scraper Active! Processing queue..." : "Scraping paused.");
+      showNotification(isChecked ? "Automation started! Open a word on Longman." : "Scraping paused.");
       
-      // If turning on, reload the tab to kickstart process if on Longman
+      // If turning on, check if we need to redirect/kickstart the process
       if (isChecked) {
         chrome.tabs.query({ active: true, currentWindow: true }, (tabs) => {
           const currentTab = tabs[0];
           if (currentTab && currentTab.url.includes("ldoceonline.com")) {
+            // Reload the tab to run content script logic immediately
             chrome.tabs.reload(currentTab.id);
           }
         });
@@ -95,30 +96,32 @@ document.addEventListener("DOMContentLoaded", () => {
   });
 
   // Manually scrape current tab (For custom / manual search page support)
-  elements.scrapeCurrentTabBtn.addEventListener("click", () => {
-    chrome.tabs.query({ active: true, currentWindow: true }, (tabs) => {
-      const activeTab = tabs[0];
-      if (!activeTab || !activeTab.url.includes("ldoceonline.com")) {
-        showNotification("Please navigate your browser to Longman Dictionary first.", true);
-        return;
-      }
-
-      chrome.tabs.sendMessage(activeTab.id, { action: "scrapeCurrentTabManual" }, (response) => {
-        if (chrome.runtime.lastError) {
-          showNotification("Unable to reach tab. Please reload the tab and try again.", true);
+  if (elements.scrapeCurrentTabBtn) {
+    elements.scrapeCurrentTabBtn.addEventListener("click", () => {
+      chrome.tabs.query({ active: true, currentWindow: true }, (tabs) => {
+        const activeTab = tabs[0];
+        if (!activeTab || !activeTab.url.includes("ldoceonline.com")) {
+          showNotification("Please navigate your browser to Longman Dictionary first.", true);
           return;
         }
 
-        if (response && response.success) {
-          showNotification(`Manually saved entry: "${response.word}"!`);
-        } else if (response && response.reason === "already_exists") {
-          showNotification(`"${response.word}" is already in your results list.`, true);
-        } else {
-          showNotification("Could not extract data. Make sure you are on a word definition page.", true);
-        }
+        chrome.tabs.sendMessage(activeTab.id, { action: "scrapeCurrentTabManual" }, (response) => {
+          if (chrome.runtime.lastError) {
+            showNotification("Unable to reach tab. Please reload the tab and try again.", true);
+            return;
+          }
+
+          if (response && response.success) {
+            showNotification(`Manually saved entry: "${response.word}"!`);
+          } else if (response && response.reason === "already_exists") {
+            showNotification(`"${response.word}" is already in your results list.`, true);
+          } else {
+            showNotification("Could not extract data. Make sure you are on a word definition page.", true);
+          }
+        });
       });
     });
-  });
+  }
 
   // Copy extracted data block directly to system clipboard
   elements.copyClipboardBtn.addEventListener("click", () => {
