@@ -66,35 +66,57 @@ document.addEventListener("DOMContentLoaded", () => {
   });
 
   // Append new words into target storage array
-  elements.addWordsBtn.addEventListener("click", () => {
-    const text = elements.wordsInput.value.trim();
-    if (!text) {
-      showNotification("Please enter at least one word first.", true);
-      return;
+// Append new words into target storage array
+elements.addWordsBtn.addEventListener("click", () => {
+  const text = elements.wordsInput.value.trim();
+  if (!text) {
+    showNotification("Please enter at least one word first.", true);
+    return;
+  }
+
+  // Parse words, preserving phrasal verbs and handling multiple formats
+  let newWords = [];
+  
+  // Check if input is JSON array format like ["get","get over"]
+  try {
+    const parsed = JSON.parse(text);
+    if (Array.isArray(parsed)) {
+      newWords = parsed
+        .map(item => String(item).trim().toLowerCase())
+        .filter(item => item.length > 0);
     }
-
-    // Capture words parsed by commas, lines, or standard whitespace structures
-    const newWords = text
-      .split(/[\n,\s]+/)
-      .map(w => w.trim().toLowerCase())
-      .filter(w => w.length > 0);
-
-    if (newWords.length === 0) {
-      showNotification("Could not parse any valid words.", true);
-      return;
-    }
-
-    chrome.storage.local.get(["wordQueue"], (result) => {
-      const currentQueue = result.wordQueue ?? [];
-      const updatedQueue = [...currentQueue, ...newWords];
-      
-      chrome.storage.local.set({ wordQueue: updatedQueue }, () => {
-        elements.wordsInput.value = "";
-        showNotification(`Added ${newWords.length} words to scraping queue.`);
+  } catch (e) {
+    // Not JSON, fall back to line/separator parsing
+    // Split by newlines first, then by commas, but preserve spaces within entries
+    const lines = text.split('\n').filter(line => line.trim().length > 0);
+    
+    lines.forEach(line => {
+      // Split by commas, but handle each part
+      const parts = line.split(',').map(p => p.trim());
+      parts.forEach(part => {
+        // If part contains spaces (like "get over"), keep it as one entry
+        if (part.length > 0) {
+          newWords.push(part.toLowerCase());
+        }
       });
     });
-  });
+  }
 
+  if (newWords.length === 0) {
+    showNotification("Could not parse any valid words.", true);
+    return;
+  }
+
+  chrome.storage.local.get(["wordQueue"], (result) => {
+    const currentQueue = result.wordQueue ?? [];
+    const updatedQueue = [...currentQueue, ...newWords];
+    
+    chrome.storage.local.set({ wordQueue: updatedQueue }, () => {
+      elements.wordsInput.value = "";
+      showNotification(`Added ${newWords.length} words to scraping queue.`);
+    });
+  });
+});
   // Manually scrape current tab (For custom / manual search page support)
   if (elements.scrapeCurrentTabBtn) {
     elements.scrapeCurrentTabBtn.addEventListener("click", () => {
